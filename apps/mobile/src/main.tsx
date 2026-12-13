@@ -11,10 +11,6 @@ import { mobileTracks } from "./platform/tracks";
 import { mobilePickTrackFiles, mobileSaveBackupFile, mobilePickBackupFile } from "./platform/files";
 import { mobileDrive } from "./platform/drive";
 
-const APK_URL =
-  (import.meta.env.VITE_APK_URL as string | undefined) ??
-  "https://github.com/dlccyes/paranalyzer/releases/download/android-latest/app-debug.apk";
-
 initPlatform({
   storage: mobileStorage,
   tracks: mobileTracks,
@@ -23,7 +19,7 @@ initPlatform({
   pickBackupFile: mobilePickBackupFile,
   drive: mobileDrive,
   openExternal: (url) => Browser.open({ url }),
-  apkUrl: APK_URL,
+  apkUrl: import.meta.env.VITE_APK_URL as string | undefined,
   isNative: true,
 });
 

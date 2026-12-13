@@ -9,10 +9,6 @@ import { webTracks } from "./platform/tracks";
 import { webPickTrackFiles, webSaveBackupFile, webPickBackupFile } from "./platform/files";
 import { webDrive } from "./platform/drive";
 
-const APK_URL =
-  (import.meta.env.VITE_APK_URL as string | undefined) ??
-  "https://github.com/dlccyes/paranalyzer/releases/download/android-latest/app-debug.apk";
-
 initPlatform({
   storage: webStorage,
   tracks: webTracks,
@@ -21,7 +17,7 @@ initPlatform({
   pickBackupFile: webPickBackupFile,
   drive: webDrive,
   openExternal: (url) => { window.open(url, "_blank", "noopener,noreferrer"); return Promise.resolve(); },
-  apkUrl: APK_URL,
+  apkUrl: import.meta.env.VITE_APK_URL as string | undefined,
 });
 
 createRoot(document.getElementById("root")!).render(

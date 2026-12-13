@@ -18,7 +18,7 @@ export { SiteSelect } from "./components/SiteSelect";
 export { DuplicateDialog } from "./components/DuplicateDialog";
 
 // Platform
-export { initPlatform, getPlatform } from "./platform";
+export { initPlatform, getPlatform, DEFAULT_APK_URL } from "./platform";
 export type {
   StorageAdapter,
   TrackAdapter,

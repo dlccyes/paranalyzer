@@ -36,10 +36,13 @@ export interface PlatformAdapter {
   isNative?: boolean;
 }
 
+export const DEFAULT_APK_URL =
+  "https://github.com/dlccyes/paranalyzer/releases/download/android-latest/paranalyzer.apk";
+
 let _platform: PlatformAdapter | null = null;
 
 export function initPlatform(adapter: PlatformAdapter): void {
-  _platform = adapter;
+  _platform = { ...adapter, apkUrl: adapter.apkUrl || DEFAULT_APK_URL };
 }
 
 export function getPlatform(): PlatformAdapter {

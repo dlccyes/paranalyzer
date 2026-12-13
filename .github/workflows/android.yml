@@ -33,8 +33,6 @@ jobs:
 
       - name: Build mobile web bundle
         run: npm run build:mobile
-        env:
-          VITE_APK_URL: https://github.com/${{ github.repository }}/releases/download/android-latest/app-debug.apk
 
       - name: Sync Capacitor
         working-directory: apps/mobile
@@ -54,8 +52,9 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          cp apps/mobile/android/app/build/outputs/apk/debug/app-debug.apk paranalyzer.apk
           gh release delete android-latest --yes 2>/dev/null || true
           gh release create android-latest \
-            --title "Android App – latest build" \
+            --title "Android App - latest build" \
             --notes "Debug APK for sideloading. Enable 'Install unknown apps' in Android settings, then download and install." \
-            apps/mobile/android/app/build/outputs/apk/debug/app-debug.apk
+            paranalyzer.apk
