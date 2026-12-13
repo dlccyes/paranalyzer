@@ -33,6 +33,8 @@ jobs:
 
       - name: Build mobile web bundle
         run: npm run build:mobile
+        env:
+          VITE_APK_URL: https://github.com/${{ github.repository }}/releases/download/android-latest/app-debug.apk
 
       - name: Sync Capacitor
         working-directory: apps/mobile

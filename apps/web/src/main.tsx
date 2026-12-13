@@ -11,7 +11,7 @@ import { webDrive } from "./platform/drive";
 
 const APK_URL =
   (import.meta.env.VITE_APK_URL as string | undefined) ??
-  "https://github.com/dlccyes/paranalyzer/releases/download/android-latest/paranalyzer.apk";
+  "https://github.com/dlccyes/paranalyzer/releases/download/android-latest/app-debug.apk";
 
 initPlatform({
   storage: webStorage,
