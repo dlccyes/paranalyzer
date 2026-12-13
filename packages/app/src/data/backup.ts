@@ -1,4 +1,4 @@
-import { loadDb, saveDb, addFlight } from "./db";
+import { loadDb, saveDb } from "./db";
 import { saveTrack, readTrack } from "./trackStore";
 import { getPlatform } from "../platform";
 import type { FlightRecord, Settings } from "./model";
@@ -50,11 +50,15 @@ export async function importBackup(
   json: string,
   mode: "merge" | "replace",
   onProgress?: (done: number, total: number) => void,
+  opts?: { fromDrive?: boolean },
 ): Promise<{ imported: number; skipped: number }> {
   const bundle = JSON.parse(json) as BackupBundle;
   if (bundle.format !== "paranalyzer-backup") throw new Error("Not a Paranalyzer backup file");
 
   const doc = await loadDb();
+  const prevDrive = doc.settings.drive;
+  const prevLastBackupAt = doc.settings.lastBackupAt;
+  const prevLastModifiedAt = doc.settings.lastModifiedAt;
 
   if (mode === "replace") {
     doc.flights = [];
@@ -69,18 +73,35 @@ export async function importBackup(
     const { track, ...rec } = bundle.flights[i];
     if (mode === "merge" && existingIds.has(rec.id)) { skipped++; onProgress?.(i + 1, total); continue; }
     if (rec.manual) {
-      await addFlight({ ...rec, trackRef: "" });
+      doc.flights.push({ ...rec, trackRef: "" });
     } else {
       const trackRef = await saveTrack(rec.id, track.ext, track.text);
-      await addFlight({ ...rec, trackRef });
+      doc.flights.push({ ...rec, trackRef });
     }
+    existingIds.add(rec.id);
     imported++;
     onProgress?.(i + 1, total);
   }
 
   if (bundle.settings) {
-    doc.settings = { ...doc.settings, ...bundle.settings };
-    await saveDb(doc);
+    doc.settings = {
+      ...doc.settings,
+      ...bundle.settings,
+      drive: prevDrive ?? bundle.settings.drive,
+      lastBackupAt: prevLastBackupAt,
+      lastModifiedAt: prevLastModifiedAt,
+    };
+  }
+
+  if (opts?.fromDrive) {
+    if (mode === "replace") {
+      const now = Date.now();
+      doc.settings.lastBackupAt = now;
+      doc.settings.lastModifiedAt = now;
+    }
+    await saveDb(doc, { markDirty: false });
+  } else {
+    await saveDb(doc, { markDirty: imported > 0 });
   }
 
   return { imported, skipped };

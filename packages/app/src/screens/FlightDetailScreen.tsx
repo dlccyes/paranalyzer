@@ -15,6 +15,7 @@ import {
 import { getPlatform } from "../platform";
 import { readTrack, deleteTrack } from "../data/trackStore";
 import { SiteSelect } from "../components/SiteSelect";
+import { DriveSyncPill } from "../components/DriveSyncPill";
 import { analyzeWithSettings } from "../data/analyze";
 import { ensureGroundProfile, buildGroundAlt } from "../data/terrain";
 import { DEFAULT_SETTINGS, type FlightRecord, type Settings } from "../data/model";
@@ -209,6 +210,7 @@ export function FlightDetailScreen() {
         <button className="btn btn-sm btn-ghost" onClick={() => navigate(-1)}>← Back</button>
         <span className="app-title">{manualTitle ?? rec?.fileName ?? "Flight"}</span>
         <div className="header-actions">
+          <DriveSyncPill />
           {rec?.manual && (
             <button className="btn btn-sm btn-ghost" onClick={() => navigate(`/flight/${rec.id}/edit`)}>Edit</button>
           )}

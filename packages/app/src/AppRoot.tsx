@@ -6,13 +6,10 @@ import { FlightDetailScreen } from "./screens/FlightDetailScreen";
 import { ManualFlightScreen } from "./screens/ManualFlightScreen";
 import { SettingsScreen } from "./screens/SettingsScreen";
 import { ErrorBoundary } from "./components/ErrorBoundary";
-import { maybeAutoBackup } from "./data/drive";
-import { loadDb } from "./data/db";
+import { initAutoBackup } from "./data/drive";
 
 export function AppRoot() {
-  useEffect(() => {
-    loadDb().then(() => maybeAutoBackup());
-  }, []);
+  useEffect(() => initAutoBackup(), []);
 
   const router = useMemo(
     () =>

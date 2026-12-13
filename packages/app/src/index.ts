@@ -68,6 +68,10 @@ export {
   backupToDrive,
   restoreFromDrive,
   maybeAutoBackup,
+  getDriveSyncState,
+  subscribeDriveSync,
+  type DriveSyncState,
+  type DriveSyncStatus,
 } from "./data/drive";
 
 // Data — filter

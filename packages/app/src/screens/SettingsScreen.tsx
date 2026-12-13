@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   getSettings,
@@ -10,7 +10,15 @@ import {
 } from "../data/db";
 import { recalcAll } from "../data/recalc";
 import { exportBackup, importBackup } from "../data/backup";
-import { connectDrive, disconnectDrive, backupToDrive, restoreFromDrive, type DriveProgress } from "../data/drive";
+import {
+  connectDrive,
+  disconnectDrive,
+  backupToDrive,
+  restoreFromDrive,
+  getDriveSyncState,
+  subscribeDriveSync,
+  type DriveProgress,
+} from "../data/drive";
 import { getPlatform } from "../platform";
 import type { Settings } from "../data/model";
 
@@ -33,6 +41,7 @@ export function SettingsScreen() {
   const [newSiteName, setNewSiteName] = useState("");
   const [editingSiteIdx, setEditingSiteIdx] = useState<number | null>(null);
   const [editSiteValue, setEditSiteValue] = useState("");
+  const driveSync = useSyncExternalStore(subscribeDriveSync, getDriveSyncState, getDriveSyncState);
 
   useEffect(() => {
     getSettings().then(setSettings);
@@ -40,7 +49,7 @@ export function SettingsScreen() {
 
   const persist = async (next: Settings) => {
     setSettings(next);
-    await saveSettings(next);
+    await saveSettings(next, { markDirty: true });
   };
 
   const toast = (msg: string) => {
@@ -131,6 +140,7 @@ export function SettingsScreen() {
   if (!settings) return <div className="screen"><div className="loading">Loading…</div></div>;
 
   const driveConnected = settings.drive?.connected ?? false;
+  const lastBackupAt = driveSync.lastBackupAt ?? settings.lastBackupAt;
   const apkUrl = getPlatform().apkUrl;
 
   return (
@@ -342,6 +352,8 @@ export function SettingsScreen() {
                 onClick={() => run(async () => {
                   await backupToDrive((p) => setDriveProgress(p));
                   setDriveProgress(null);
+                  const s = await getSettings();
+                  setSettings({ ...s });
                 }, "Backup uploaded to Drive")}
               >
                 {driveProgress && driveProgress.stage !== "importing"
@@ -358,6 +370,8 @@ export function SettingsScreen() {
                   await run(async () => {
                     const { imported, skipped } = await restoreFromDrive(mode, (p) => setDriveProgress(p));
                     setDriveProgress(null);
+                    const s = await getSettings();
+                    setSettings({ ...s });
                     toast(`Restored: ${imported} imported, ${skipped} skipped`);
                   }, "");
                 }}
@@ -375,7 +389,7 @@ export function SettingsScreen() {
                   run(async () => {
                     await disconnectDrive();
                     const s = await getSettings();
-                    setSettings(s);
+                    setSettings({ ...s });
                   }, "Disconnected")
                 }
               >
@@ -383,9 +397,27 @@ export function SettingsScreen() {
               </button>
             </div>
           )}
-          {settings.lastBackupAt && (
+          {lastBackupAt && (
             <p className="settings-note">
-              Last backup: {new Date(settings.lastBackupAt).toLocaleString()}
+              Last backup: {new Date(lastBackupAt).toLocaleString()}
+              {driveConnected && driveSync.status === "synced" && " · Up to date"}
+              {driveConnected && driveSync.status === "pending" && " · Auto-backup scheduled…"}
+              {driveConnected && driveSync.status === "backing_up" && " · Backing up…"}
+              {driveConnected && driveSync.status === "needs_auth" && " · Unsaved changes (click Back up now)"}
+              {driveConnected && driveSync.status === "error" && ` · Auto-backup failed${driveSync.error ? ` (${driveSync.error})` : ""}`}
+            </p>
+          )}
+          {!lastBackupAt && driveConnected && (
+            <p className="settings-note">
+              {driveSync.status === "pending" && "Auto-backup scheduled…"}
+              {driveSync.status === "backing_up" && "Backing up…"}
+              {driveSync.status === "needs_auth" && "Unsaved changes: click Back up now to sync."}
+              {driveSync.status === "error" && `Auto-backup failed${driveSync.error ? `: ${driveSync.error}` : ""}`}
+            </p>
+          )}
+          {driveConnected && (
+            <p className="settings-note">
+              Changes back up automatically after edits. On web, silent backups run while your 1-hour Google session is active; afterward, click &ldquo;Sync pending&rdquo; in the header.
             </p>
           )}
         </section>
@@ -393,7 +425,19 @@ export function SettingsScreen() {
         {apkUrl && (
           <section className="settings-section">
             <h3>Android app</h3>
-            <a className="btn" href={apkUrl} download>
+            <a
+              className="btn"
+              href={apkUrl}
+              download
+              style={{ textDecoration: "none" }}
+              onClick={(e) => {
+                const p = getPlatform();
+                if (p.isNative) {
+                  e.preventDefault();
+                  void p.openExternal(apkUrl);
+                }
+              }}
+            >
               📲 Download Android app
             </a>
             <p className="settings-note">

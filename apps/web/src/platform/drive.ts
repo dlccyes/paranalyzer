@@ -1,10 +1,15 @@
 import type { DriveAdapter, DriveProgress } from "@paranalyzer/app";
-import { createBackupJson, importBackup, getSettings, saveSettings } from "@paranalyzer/app";
+import {
+  createBackupJson,
+  downloadFromDrive,
+  findBackupFile,
+  getSettings,
+  importBackup,
+  saveSettings,
+  uploadToDrive,
+} from "@paranalyzer/app";
 
-const BACKUP_FILE_NAME = "paranalyzer-backup.json";
 const DRIVE_SCOPE = "https://www.googleapis.com/auth/drive.appdata";
-const DRIVE_FILES_URL = "https://www.googleapis.com/drive/v3/files";
-const DRIVE_UPLOAD_URL = "https://www.googleapis.com/upload/drive/v3/files";
 const GOOGLE_CLIENT_ID =
   (import.meta.env.VITE_GOOGLE_CLIENT_ID as string | undefined) ??
   "793792702856-2pkgc4a54n4or7ijcb1vm3rld3un35r5.apps.googleusercontent.com";
@@ -22,9 +27,15 @@ interface TokenResponse {
   error?: string;
 }
 
+interface TokenClientError {
+  type?: string;
+  message?: string;
+}
+
 type TokenClient = {
   requestAccessToken: (overrideConfig?: { prompt?: string }) => void;
   callback?: (response: TokenResponse) => void;
+  error_callback?: (error: TokenClientError) => void;
 };
 
 type GoogleIdentity = {
@@ -34,6 +45,7 @@ type GoogleIdentity = {
         client_id: string;
         scope: string;
         callback: (response: TokenResponse) => void;
+        error_callback?: (error: TokenClientError) => void;
       }) => TokenClient;
     };
   };
@@ -49,21 +61,31 @@ let tokenClient: TokenClient | null = null;
 let scriptPromise: Promise<void> | null = null;
 
 function readStoredToken(): StoredToken | null {
-  const raw = sessionStorage.getItem(TOKEN_KEY);
-  if (!raw) return null;
   try {
+    const raw = localStorage.getItem(TOKEN_KEY) ?? sessionStorage.getItem(TOKEN_KEY);
+    if (!raw) return null;
     const token = JSON.parse(raw) as StoredToken;
-    return token.expiresAt > Date.now() + 60_000 ? token : null;
+    if (token.expiresAt > Date.now() + 60_000) return token;
+    localStorage.removeItem(TOKEN_KEY);
+    sessionStorage.removeItem(TOKEN_KEY);
+    return null;
   } catch {
     return null;
   }
 }
 
 function storeToken(accessToken: string, expiresIn = 3600): void {
-  sessionStorage.setItem(TOKEN_KEY, JSON.stringify({
-    accessToken,
-    expiresAt: Date.now() + expiresIn * 1000,
-  }));
+  const payload = JSON.stringify({ accessToken, expiresAt: Date.now() + expiresIn * 1000 });
+  try {
+    localStorage.setItem(TOKEN_KEY, payload);
+  } catch {
+    sessionStorage.setItem(TOKEN_KEY, payload);
+  }
+}
+
+function clearStoredToken(): void {
+  try { localStorage.removeItem(TOKEN_KEY); } catch { /* ignore */ }
+  try { sessionStorage.removeItem(TOKEN_KEY); } catch { /* ignore */ }
 }
 
 function loadGoogleIdentity(): Promise<void> {
@@ -87,22 +109,22 @@ function loadGoogleIdentity(): Promise<void> {
   return scriptPromise;
 }
 
-async function getToken(prompt = "consent"): Promise<string> {
+async function requestTokenInteractive(prompt: string): Promise<string> {
   if (!GOOGLE_CLIENT_ID) {
     throw new Error("Google Drive is not configured. Set VITE_GOOGLE_CLIENT_ID to a Web OAuth client ID.");
   }
-  const stored = readStoredToken();
-  if (stored) return stored.accessToken;
-
   await loadGoogleIdentity();
   if (!window.google) throw new Error("Google sign-in is not available");
 
   return new Promise((resolve, reject) => {
-    tokenClient = tokenClient ?? window.google!.accounts.oauth2.initTokenClient({
-      client_id: GOOGLE_CLIENT_ID,
-      scope: DRIVE_SCOPE,
-      callback: () => undefined,
-    });
+    tokenClient =
+      tokenClient ??
+      window.google!.accounts.oauth2.initTokenClient({
+        client_id: GOOGLE_CLIENT_ID,
+        scope: DRIVE_SCOPE,
+        callback: () => undefined,
+        error_callback: () => undefined,
+      });
     tokenClient.callback = (response) => {
       if (response.error || !response.access_token) {
         reject(new Error(response.error || "Google Drive authorization failed"));
@@ -111,104 +133,139 @@ async function getToken(prompt = "consent"): Promise<string> {
       storeToken(response.access_token, response.expires_in);
       resolve(response.access_token);
     };
+    tokenClient.error_callback = (err) => {
+      if (err.type === "popup_closed") {
+        reject(new Error("Google sign-in canceled"));
+      } else if (err.type === "popup_failed_to_open") {
+        reject(new Error("Popup blocked: allow popups and try again"));
+      } else {
+        reject(new Error(err.message || err.type || "Google Drive authorization failed"));
+      }
+    };
     tokenClient.requestAccessToken({ prompt });
   });
 }
 
-async function findBackupFile(token: string): Promise<string | null> {
-  const params = new URLSearchParams({
-    spaces: "appDataFolder",
-    q: `name='${BACKUP_FILE_NAME}'`,
-    fields: "files(id)",
-  });
-  const res = await fetch(`${DRIVE_FILES_URL}?${params}`, {
-    headers: { Authorization: `Bearer ${token}` },
-  });
-  if (!res.ok) throw new Error(`Drive lookup failed: ${res.status}`);
-  const data = await res.json() as { files: { id: string }[] };
-  return data.files[0]?.id ?? null;
+async function getToken(prompt = ""): Promise<string> {
+  const stored = readStoredToken();
+  if (stored) return stored.accessToken;
+  try {
+    return await requestTokenInteractive(prompt);
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : "";
+    if (prompt === "" && /consent_required|interaction_required|login_required/i.test(msg)) {
+      return requestTokenInteractive("consent");
+    }
+    throw err;
+  }
 }
 
-async function uploadToDrive(token: string, json: string, existingId: string | null): Promise<void> {
-  const boundary = "---ParanalyzerBoundary";
-  const metadata = JSON.stringify({
-    name: BACKUP_FILE_NAME,
-    parents: existingId ? undefined : ["appDataFolder"],
-  });
-  const body =
-    `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${metadata}\r\n` +
-    `--${boundary}\r\nContent-Type: application/json\r\n\r\n${json}\r\n` +
-    `--${boundary}--`;
+function isTokenRejected(err: unknown): boolean {
+  const msg = err instanceof Error ? err.message : String(err);
+  return /\b401\b/.test(msg);
+}
 
-  const url = existingId
-    ? `${DRIVE_UPLOAD_URL}/${existingId}?uploadType=multipart`
-    : `${DRIVE_UPLOAD_URL}?uploadType=multipart`;
-
-  const res = await fetch(url, {
-    method: existingId ? "PATCH" : "POST",
-    headers: {
-      Authorization: `Bearer ${token}`,
-      "Content-Type": `multipart/related; boundary=${boundary}`,
-    },
-    body,
-  });
-  if (!res.ok) throw new Error(`Drive upload failed: ${res.status}`);
+async function uploadWithToken(
+  token: string,
+  onProgress?: (p: DriveProgress) => void,
+): Promise<void> {
+  const uploadStart = Date.now();
+  onProgress?.({ stage: "preparing" });
+  const json = await createBackupJson((done, total) =>
+    onProgress?.({ stage: "importing", done, total }),
+  );
+  onProgress?.({ stage: "uploading" });
+  const existingId = await findBackupFile(token);
+  await uploadToDrive(token, json, existingId);
+  const settings = await getSettings();
+  const editedDuringUpload = (settings.lastModifiedAt ?? 0) > uploadStart;
+  settings.lastBackupAt = editedDuringUpload ? uploadStart : Date.now();
+  await saveSettings(settings);
 }
 
 export const webDrive: DriveAdapter = {
   connect: async () => {
-    await getToken("consent");
+    clearStoredToken();
+    await requestTokenInteractive("consent");
     const settings = await getSettings();
-    settings.drive = { connected: true };
+    settings.drive = { connected: true, connectedAt: Date.now() };
     await saveSettings(settings);
   },
 
   disconnect: async () => {
-    sessionStorage.removeItem(TOKEN_KEY);
+    clearStoredToken();
     const settings = await getSettings();
     settings.drive = { connected: false };
     await saveSettings(settings);
   },
 
+  canBackupSilently: () => readStoredToken() !== null,
+
   backupNow: async (onProgress?: (p: DriveProgress) => void) => {
     onProgress?.({ stage: "authorizing" });
-    const token = await getToken();
-    onProgress?.({ stage: "preparing" });
-    const json = await createBackupJson((done, total) =>
-      onProgress?.({ stage: "importing", done, total }),
-    );
-    onProgress?.({ stage: "uploading" });
-    const existingId = await findBackupFile(token);
-    await uploadToDrive(token, json, existingId);
-    const settings = await getSettings();
-    settings.lastBackupAt = Date.now();
-    await saveSettings(settings);
+    const token = await getToken("");
+    try {
+      await uploadWithToken(token, onProgress);
+    } catch (err) {
+      if (isTokenRejected(err)) {
+        clearStoredToken();
+        onProgress?.({ stage: "authorizing" });
+        const freshToken = await requestTokenInteractive("");
+        await uploadWithToken(freshToken, onProgress);
+        return;
+      }
+      throw err;
+    }
+  },
+
+  backupSilently: async () => {
+    const stored = readStoredToken();
+    if (!stored) return "needs_auth";
+    try {
+      await uploadWithToken(stored.accessToken);
+      return "uploaded";
+    } catch (err) {
+      if (isTokenRejected(err)) {
+        clearStoredToken();
+        return "needs_auth";
+      }
+      throw err;
+    }
   },
 
   restore: async (mode, onProgress?: (p: DriveProgress) => void) => {
+    const download = async (token: string) => {
+      onProgress?.({ stage: "downloading" });
+      const fileId = await findBackupFile(token);
+      if (!fileId) throw new Error("No backup found in Google Drive");
+      return downloadFromDrive(token, fileId);
+    };
     onProgress?.({ stage: "authorizing" });
-    const token = await getToken();
-    onProgress?.({ stage: "downloading" });
-    const fileId = await findBackupFile(token);
-    if (!fileId) throw new Error("No backup found in Google Drive");
-    const res = await fetch(`${DRIVE_FILES_URL}/${fileId}?alt=media`, {
-      headers: { Authorization: `Bearer ${token}` },
-    });
-    if (!res.ok) throw new Error(`Drive download failed: ${res.status}`);
-    const json = await res.text();
-    return importBackup(json, mode, (done, total) =>
-      onProgress?.({ stage: "importing", done, total }),
+    const token = await getToken("");
+    let json: string;
+    try {
+      json = await download(token);
+    } catch (err) {
+      if (isTokenRejected(err)) {
+        clearStoredToken();
+        onProgress?.({ stage: "authorizing" });
+        const freshToken = await requestTokenInteractive("");
+        json = await download(freshToken);
+      } else {
+        throw err;
+      }
+    }
+    return importBackup(
+      json,
+      mode,
+      (done, total) => onProgress?.({ stage: "importing", done, total }),
+      { fromDrive: true },
     );
   },
 
   maybeAutoBackup: async () => {
-    const settings = await getSettings();
-    if (!settings.drive?.connected) return;
-    const elapsed = Date.now() - (settings.lastBackupAt ?? 0);
-    if (elapsed < 24 * 60 * 60 * 1000) return;
-    if (!readStoredToken()) return;
     try {
-      await webDrive.backupNow();
+      await webDrive.backupSilently();
     } catch {
       // Non-fatal
     }

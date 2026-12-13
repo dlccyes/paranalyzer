@@ -10,6 +10,8 @@ import { FlightsTable } from "../components/FlightsTable";
 import { ColumnConfigSheet } from "../components/ColumnConfigSheet";
 import { FilterBar } from "../components/FilterBar";
 import { ImportButton } from "../components/ImportButton";
+import { DriveSyncPill } from "../components/DriveSyncPill";
+import { getPlatform } from "../platform";
 import { TimeBreakdownChart, SiteBreakdownChart } from "@paranalyzer/ui";
 
 export function FlightsListScreen() {
@@ -127,6 +129,7 @@ export function FlightsListScreen() {
           <button className="btn btn-sm btn-ghost header-btn-wide" onClick={() => setShowColumnSheet(true)}>
             Columns
           </button>
+          <DriveSyncPill />
           <ImportButton onImported={async () => {
             const doc = await loadDb();
             setFlights([...doc.flights]);
@@ -134,6 +137,24 @@ export function FlightsListScreen() {
           <button className="btn btn-sm btn-ghost header-btn-wide" onClick={() => navigate("/flight/new")}>
             + Manual
           </button>
+          {getPlatform().apkUrl && (
+            <a
+              className="btn btn-sm btn-ghost header-btn-wide"
+              href={getPlatform().apkUrl}
+              download
+              title="Download Android APK"
+              style={{ textDecoration: "none" }}
+              onClick={(e) => {
+                const p = getPlatform();
+                if (p.isNative && p.apkUrl) {
+                  e.preventDefault();
+                  void p.openExternal(p.apkUrl);
+                }
+              }}
+            >
+              📲 App
+            </a>
+          )}
           <button className="btn btn-sm btn-ghost header-btn-wide" onClick={() => navigate("/settings")}>
             ⚙️
           </button>
@@ -212,6 +233,24 @@ export function FlightsListScreen() {
               <button className="overflow-menu-item" onClick={() => { navigate("/flight/new"); setShowOverflowMenu(false); }}>
                 + Manual flight
               </button>
+              {getPlatform().apkUrl && (
+                <a
+                  className="overflow-menu-item"
+                  href={getPlatform().apkUrl}
+                  download
+                  style={{ textDecoration: "none" }}
+                  onClick={(e) => {
+                    const p = getPlatform();
+                    if (p.isNative && p.apkUrl) {
+                      e.preventDefault();
+                      void p.openExternal(p.apkUrl);
+                    }
+                    setShowOverflowMenu(false);
+                  }}
+                >
+                  📲 Download Android app
+                </a>
+              )}
               <button className="overflow-menu-item" onClick={() => { navigate("/settings"); setShowOverflowMenu(false); }}>
                 Settings
               </button>

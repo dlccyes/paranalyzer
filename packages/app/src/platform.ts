@@ -18,6 +18,8 @@ export interface DriveAdapter {
   connect(): Promise<void>;
   disconnect(): Promise<void>;
   backupNow(onProgress?: (p: DriveProgress) => void): Promise<void>;
+  backupSilently(): Promise<"uploaded" | "needs_auth">;
+  canBackupSilently(): boolean;
   restore(mode: "merge" | "replace", onProgress?: (p: DriveProgress) => void): Promise<{ imported: number; skipped: number }>;
   maybeAutoBackup(): Promise<void>;
 }
@@ -31,6 +33,7 @@ export interface PlatformAdapter {
   drive: DriveAdapter;
   openExternal(url: string): Promise<void>;
   apkUrl?: string;
+  isNative?: boolean;
 }
 
 let _platform: PlatformAdapter | null = null;

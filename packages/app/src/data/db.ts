@@ -3,6 +3,24 @@ import { DB_SCHEMA_VERSION, DEFAULT_SETTINGS, ALL_FIELDS, DEFAULT_VISIBLE } from
 import { getPlatform } from "../platform";
 
 let cache: DbDocument | null = null;
+const dirtyListeners = new Set<() => void>();
+
+export function onDbDirty(listener: () => void): () => void {
+  dirtyListeners.add(listener);
+  return () => {
+    dirtyListeners.delete(listener);
+  };
+}
+
+function emitDirty(): void {
+  for (const listener of dirtyListeners) {
+    try {
+      listener();
+    } catch {
+      // Non-fatal
+    }
+  }
+}
 
 // Keep persisted column config in sync with ALL_FIELDS: drop unknown ids and
 // append fields added in newer versions (e.g. xcontestPoints) so they show up
@@ -35,9 +53,15 @@ export async function loadDb(): Promise<DbDocument> {
   return cache;
 }
 
-export async function saveDb(doc: DbDocument): Promise<void> {
+export async function saveDb(doc: DbDocument, opts?: { markDirty?: boolean }): Promise<void> {
+  if (opts?.markDirty) {
+    doc.settings.lastModifiedAt = Date.now();
+  }
   cache = doc;
   await getPlatform().storage.writeRaw(JSON.stringify(doc));
+  if (opts?.markDirty) {
+    emitDirty();
+  }
 }
 
 export function listFlights(): FlightRecord[] {
@@ -55,14 +79,14 @@ export function findFlightByStartTime(startTime: number): FlightRecord | undefin
 export async function addFlight(rec: FlightRecord): Promise<void> {
   const doc = await loadDb();
   doc.flights.push(rec);
-  await saveDb(doc);
+  await saveDb(doc, { markDirty: true });
 }
 
 export async function updateFlight(id: string, patch: Partial<FlightRecord>): Promise<void> {
   const doc = await loadDb();
   const rec = doc.flights.find((f) => f.id === id);
   if (rec) Object.assign(rec, patch);
-  await saveDb(doc);
+  await saveDb(doc, { markDirty: true });
 }
 
 export async function updateNote(id: string, note: string): Promise<void> {
@@ -84,7 +108,7 @@ export async function updateXcontestUrl(id: string, url: string | undefined): Pr
 export async function deleteFlight(id: string): Promise<void> {
   const doc = await loadDb();
   doc.flights = doc.flights.filter((f) => f.id !== id);
-  await saveDb(doc);
+  await saveDb(doc, { markDirty: true });
 }
 
 export async function getSettings(): Promise<Settings> {
@@ -92,19 +116,23 @@ export async function getSettings(): Promise<Settings> {
   return doc.settings;
 }
 
-export async function saveSettings(settings: Settings): Promise<void> {
+export async function saveSettings(settings: Settings, opts?: { markDirty?: boolean }): Promise<void> {
   const doc = await loadDb();
   doc.settings = settings;
-  await saveDb(doc);
+  await saveDb(doc, opts);
 }
 
 export async function addSiteOption(name: string): Promise<string[]> {
   const doc = await loadDb();
   const trimmed = name.trim();
+  let changed = false;
   if (trimmed && !doc.settings.sites.includes(trimmed)) {
     doc.settings.sites = [...doc.settings.sites, trimmed].sort();
+    changed = true;
   }
-  await saveDb(doc);
+  if (changed) {
+    await saveDb(doc, { markDirty: true });
+  }
   return doc.settings.sites;
 }
 
@@ -116,7 +144,7 @@ export async function renameSiteOption(oldName: string, newName: string): Promis
   for (const f of doc.flights) {
     if (f.site === oldName) f.site = trimmed;
   }
-  await saveDb(doc);
+  await saveDb(doc, { markDirty: true });
   return doc.settings.sites;
 }
 
@@ -126,7 +154,7 @@ export async function removeSiteOption(name: string): Promise<string[]> {
   for (const f of doc.flights) {
     if (f.site === name) f.site = "";
   }
-  await saveDb(doc);
+  await saveDb(doc, { markDirty: true });
   return doc.settings.sites;
 }
 

@@ -83,7 +83,8 @@ export interface Settings {
   /** Minimum number of turns for a climbing circle to count as a thermal. */
   thermalMinTurns: number;
   lastBackupAt?: number;
-  drive?: { connected: boolean };
+  lastModifiedAt?: number;
+  drive?: { connected: boolean; connectedAt?: number };
   mapBase?: "street" | "satellite";
 }
 
