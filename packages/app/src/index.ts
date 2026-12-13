@@ -21,6 +21,7 @@ export { DuplicateDialog } from "./components/DuplicateDialog";
 export { initPlatform, getPlatform, DEFAULT_APK_URL } from "./platform";
 export type {
   StorageAdapter,
+  SecretAdapter,
   TrackAdapter,
   DriveAdapter,
   DriveProgress,
@@ -73,6 +74,20 @@ export {
   type DriveSyncState,
   type DriveSyncStatus,
 } from "./data/drive";
+
+export {
+  DEFAULT_GITHUB_REPO,
+  DEFAULT_GITHUB_BRANCH,
+  getGitHubSyncState,
+  subscribeGitHubSync,
+  connectGitHub,
+  disconnectGitHub,
+  backupToGitHub,
+  restoreFromGitHub,
+  type GitHubProgress,
+  type GitHubSyncState,
+  type GitHubSyncStatus,
+} from "./data/github";
 
 // Data — filter
 export { makeFilterFn, applyFilters } from "./data/filter";

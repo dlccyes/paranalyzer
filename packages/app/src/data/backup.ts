@@ -57,6 +57,7 @@ export async function importBackup(
 
   const doc = await loadDb();
   const prevDrive = doc.settings.drive;
+  const prevGithub = doc.settings.github;
   const prevLastBackupAt = doc.settings.lastBackupAt;
   const prevLastModifiedAt = doc.settings.lastModifiedAt;
 
@@ -88,6 +89,7 @@ export async function importBackup(
       ...doc.settings,
       ...bundle.settings,
       drive: prevDrive ?? bundle.settings.drive,
+      github: prevGithub ?? bundle.settings.github,
       lastBackupAt: prevLastBackupAt,
       lastModifiedAt: prevLastModifiedAt,
     };

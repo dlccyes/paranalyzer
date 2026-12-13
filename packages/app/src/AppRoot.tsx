@@ -7,9 +7,17 @@ import { ManualFlightScreen } from "./screens/ManualFlightScreen";
 import { SettingsScreen } from "./screens/SettingsScreen";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { initAutoBackup } from "./data/drive";
+import { initGitHubAutoBackup } from "./data/github";
 
 export function AppRoot() {
-  useEffect(() => initAutoBackup(), []);
+  useEffect(() => {
+    const stopDrive = initAutoBackup();
+    const stopGitHub = initGitHubAutoBackup();
+    return () => {
+      stopDrive();
+      stopGitHub();
+    };
+  }, []);
 
   const router = useMemo(
     () =>

@@ -165,7 +165,7 @@ export async function clearAllData(): Promise<void> {
   cache = {
     schemaVersion: DB_SCHEMA_VERSION,
     flights: [],
-    settings: { ...DEFAULT_SETTINGS, drive: prev.drive },
+    settings: { ...DEFAULT_SETTINGS, drive: prev.drive, github: prev.github },
   };
   await getPlatform().storage.writeRaw(JSON.stringify(cache));
 }

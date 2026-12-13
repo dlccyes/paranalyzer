@@ -600,10 +600,35 @@ body,
   gap: 8px;
 }
 
+.github-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.github-form-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.github-branch-input {
+  flex: 0 0 110px;
+  max-width: 110px;
+}
+
 .settings-note {
   margin: 0;
   font-size: 13px;
   color: var(--clr-muted);
+}
+.settings-note a {
+  color: var(--clr-accent);
+}
+.settings-note code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+  color: var(--clr-text);
 }
 
 .settings-field-row {
