@@ -16,28 +16,42 @@ export interface TrackAdapter {
   clearAll(): Promise<void>;
 }
 
-export type DriveProgress =
-  | { stage: "authorizing" | "preparing" | "uploading" | "downloading" }
-  | { stage: "importing"; done: number; total: number };
+export interface UpdateCheckResult {
+  available: boolean;
+  mode: "ota" | "apk";
+  currentBuild: number;
+  latestBuild: number;
+  currentNativeVersion: number;
+  latestNativeVersion: number;
+  notes?: string;
+  commit?: string;
+  bundleUrl?: string;
+  apkUrl?: string;
+}
 
-export interface DriveAdapter {
-  connect(): Promise<void>;
-  disconnect(): Promise<void>;
-  backupNow(onProgress?: (p: DriveProgress) => void): Promise<void>;
-  backupSilently(): Promise<"uploaded" | "needs_auth">;
-  canBackupSilently(): boolean;
-  restore(mode: "merge" | "replace", onProgress?: (p: DriveProgress) => void): Promise<{ imported: number; skipped: number }>;
-  maybeAutoBackup(): Promise<void>;
+export interface UpdateProgress {
+  stage: "downloading" | "extracting" | "installing";
+  percent: number;
+}
+
+export interface UpdaterAdapter {
+  getCurrentBuild(): Promise<{ build: number; nativeVersion: number; isOta: boolean }>;
+  checkForUpdate(): Promise<UpdateCheckResult>;
+  installUpdate(
+    info: UpdateCheckResult,
+    onProgress?: (progress: UpdateProgress) => void,
+  ): Promise<void>;
+  notifyAppReady?: () => Promise<void>;
 }
 
 export interface PlatformAdapter {
   storage: StorageAdapter;
   tracks: TrackAdapter;
   secrets?: SecretAdapter;
+  updater?: UpdaterAdapter;
   pickTrackFiles(): Promise<{ name: string; text: string }[]>;
   saveBackupFile(name: string, json: string): Promise<void>;
   pickBackupFile(): Promise<string | null>;
-  drive: DriveAdapter;
   openExternal(url: string): Promise<void>;
   apkUrl?: string;
   isNative?: boolean;
@@ -45,6 +59,9 @@ export interface PlatformAdapter {
 
 export const DEFAULT_APK_URL =
   "https://github.com/dlccyes/paranalyzer/releases/download/android-latest/paranalyzer.apk";
+
+export const DEFAULT_UPDATE_MANIFEST_URL =
+  "https://github.com/dlccyes/paranalyzer/releases/download/android-latest/latest.json";
 
 let _platform: PlatformAdapter | null = null;
 

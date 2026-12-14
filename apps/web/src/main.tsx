@@ -7,7 +7,6 @@ import { initPlatform, AppRoot } from "@paranalyzer/app";
 import { webStorage } from "./platform/storage";
 import { webTracks } from "./platform/tracks";
 import { webPickTrackFiles, webSaveBackupFile, webPickBackupFile } from "./platform/files";
-import { webDrive } from "./platform/drive";
 
 initPlatform({
   storage: webStorage,
@@ -15,7 +14,6 @@ initPlatform({
   pickTrackFiles: webPickTrackFiles,
   saveBackupFile: webSaveBackupFile,
   pickBackupFile: webPickBackupFile,
-  drive: webDrive,
   openExternal: (url) => { window.open(url, "_blank", "noopener,noreferrer"); return Promise.resolve(); },
   apkUrl: import.meta.env.VITE_APK_URL as string | undefined,
 });

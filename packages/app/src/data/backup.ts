@@ -50,15 +50,12 @@ export async function importBackup(
   json: string,
   mode: "merge" | "replace",
   onProgress?: (done: number, total: number) => void,
-  opts?: { fromDrive?: boolean },
 ): Promise<{ imported: number; skipped: number }> {
   const bundle = JSON.parse(json) as BackupBundle;
   if (bundle.format !== "paranalyzer-backup") throw new Error("Not a Paranalyzer backup file");
 
   const doc = await loadDb();
-  const prevDrive = doc.settings.drive;
   const prevGithub = doc.settings.github;
-  const prevLastBackupAt = doc.settings.lastBackupAt;
   const prevLastModifiedAt = doc.settings.lastModifiedAt;
 
   if (mode === "replace") {
@@ -85,26 +82,18 @@ export async function importBackup(
   }
 
   if (bundle.settings) {
+    const importedSettings = { ...bundle.settings } as Record<string, unknown>;
+    delete importedSettings.drive;
+    delete importedSettings.lastBackupAt;
     doc.settings = {
       ...doc.settings,
-      ...bundle.settings,
-      drive: prevDrive ?? bundle.settings.drive,
+      ...(importedSettings as Partial<Settings>),
       github: prevGithub ?? bundle.settings.github,
-      lastBackupAt: prevLastBackupAt,
       lastModifiedAt: prevLastModifiedAt,
     };
   }
 
-  if (opts?.fromDrive) {
-    if (mode === "replace") {
-      const now = Date.now();
-      doc.settings.lastBackupAt = now;
-      doc.settings.lastModifiedAt = now;
-    }
-    await saveDb(doc, { markDirty: false });
-  } else {
-    await saveDb(doc, { markDirty: imported > 0 });
-  }
+  await saveDb(doc, { markDirty: imported > 0 });
 
   return { imported, skipped };
 }

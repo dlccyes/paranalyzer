@@ -75,6 +75,7 @@ export interface GitHubSettings {
   branch: string;
   connectedAt?: number;
   lastBackupAt?: number;
+  lastSyncedSha?: string;
 }
 
 export interface Settings {
@@ -90,9 +91,7 @@ export interface Settings {
   thermalBridgeGapSec: number;
   /** Minimum number of turns for a climbing circle to count as a thermal. */
   thermalMinTurns: number;
-  lastBackupAt?: number;
   lastModifiedAt?: number;
-  drive?: { connected: boolean; connectedAt?: number };
   github?: GitHubSettings;
   mapBase?: "street" | "satellite";
 }

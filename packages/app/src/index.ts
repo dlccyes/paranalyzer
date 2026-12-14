@@ -18,20 +18,27 @@ export { SiteSelect } from "./components/SiteSelect";
 export { DuplicateDialog } from "./components/DuplicateDialog";
 
 // Platform
-export { initPlatform, getPlatform, DEFAULT_APK_URL } from "./platform";
+export {
+  initPlatform,
+  getPlatform,
+  DEFAULT_APK_URL,
+  DEFAULT_UPDATE_MANIFEST_URL,
+} from "./platform";
 export type {
   StorageAdapter,
   SecretAdapter,
   TrackAdapter,
-  DriveAdapter,
-  DriveProgress,
+  UpdateCheckResult,
+  UpdateProgress,
+  UpdaterAdapter,
   PlatformAdapter,
 } from "./platform";
 
-// Data — db
+// Data - db
 export {
   loadDb,
   saveDb,
+  onDbChanged,
   listFlights,
   getFlight,
   findFlightByStartTime,
@@ -50,30 +57,9 @@ export {
   clearAllData,
 } from "./data/db";
 
-// Data — backup
+// Data - backup
 export { createBackupJson, exportBackup, importBackup } from "./data/backup";
 export type { BackupBundle } from "./data/backup";
-
-// Data — drive REST helpers (used by platform adapters)
-export {
-  BACKUP_FILE_NAME,
-  findBackupFile,
-  uploadToDrive,
-  downloadFromDrive,
-} from "./data/drive-rest";
-
-// Data — drive
-export {
-  connectDrive,
-  disconnectDrive,
-  backupToDrive,
-  restoreFromDrive,
-  maybeAutoBackup,
-  getDriveSyncState,
-  subscribeDriveSync,
-  type DriveSyncState,
-  type DriveSyncStatus,
-} from "./data/drive";
 
 export {
   DEFAULT_GITHUB_REPO,
@@ -83,11 +69,20 @@ export {
   connectGitHub,
   disconnectGitHub,
   backupToGitHub,
+  pullFromGitHub,
   restoreFromGitHub,
   type GitHubProgress,
   type GitHubSyncState,
   type GitHubSyncStatus,
 } from "./data/github";
+
+export {
+  checkForAppUpdate,
+  offerAppUpdate,
+  dismissAppUpdate,
+  getUpdateModalInfo,
+  subscribeUpdateModal,
+} from "./data/updater";
 
 // Data — filter
 export { makeFilterFn, applyFilters } from "./data/filter";

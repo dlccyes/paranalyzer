@@ -1,16 +1,19 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { loadDb, getSettings, saveSettings, deleteFlight } from "../data/db";
+import { loadDb, getSettings, onDbChanged, saveSettings, deleteFlight } from "../data/db";
 import { deleteTrack } from "../data/trackStore";
 import { ANALYSIS_VERSION, type FlightRecord, type FilterRule, type Settings } from "../data/model";
 import { recalcAll } from "../data/recalc";
 import { applyFilters } from "../data/filter";
 import { siteBreakdown, type SiteMetric } from "../data/breakdown";
+import { getGitHubSyncState, pullFromGitHub } from "../data/github";
+import { checkForAppUpdate } from "../data/updater";
 import { FlightsTable } from "../components/FlightsTable";
 import { ColumnConfigSheet } from "../components/ColumnConfigSheet";
 import { FilterBar } from "../components/FilterBar";
 import { ImportButton } from "../components/ImportButton";
 import { DriveSyncPill } from "../components/DriveSyncPill";
+import { PullToRefresh } from "../components/PullToRefresh";
 import { getPlatform } from "../platform";
 import { TimeBreakdownChart, SiteBreakdownChart } from "@paranalyzer/ui";
 
@@ -22,13 +25,34 @@ export function FlightsListScreen() {
   const [showFilters, setShowFilters] = useState(false);
   const [showOverflowMenu, setShowOverflowMenu] = useState(false);
   const [siteMetric, setSiteMetric] = useState<SiteMetric>("airtime");
+  const [toastMsg, setToastMsg] = useState<string | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
+
+  const showToast = (msg: string) => {
+    setToastMsg(msg);
+    if (toastTimerRef.current != null) window.clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = window.setTimeout(() => {
+      toastTimerRef.current = null;
+      setToastMsg(null);
+    }, 3200);
+  };
+
+  useEffect(() => () => {
+    if (toastTimerRef.current != null) window.clearTimeout(toastTimerRef.current);
+  }, []);
+
+  const reload = async () => {
+    const [doc, cfg] = await Promise.all([loadDb(), getSettings()]);
+    setFlights([...doc.flights]);
+    setSettings({ ...cfg });
+  };
 
   useEffect(() => {
     let cancelled = false;
     (async () => {
       const [doc, cfg] = await Promise.all([loadDb(), getSettings()]);
       if (!cancelled) {
-        setFlights(doc.flights);
+        setFlights([...doc.flights]);
         setSettings(cfg);
       }
       const stale = doc.flights.some((f) =>
@@ -40,8 +64,30 @@ export function FlightsListScreen() {
         if (!cancelled) setFlights([...refreshed.flights]);
       }
     })();
-    return () => { cancelled = true; };
+    const unsubDb = onDbChanged(() => {
+      if (!cancelled) void reload();
+    });
+    return () => {
+      cancelled = true;
+      unsubDb();
+    };
   }, []);
+
+  const handleRefresh = async () => {
+    void checkForAppUpdate(true).catch(() => undefined);
+    const gh = getGitHubSyncState();
+    if (gh.status !== "disconnected") {
+      try {
+        const res = await pullFromGitHub();
+        showToast(res.message);
+      } catch (err) {
+        showToast(err instanceof Error ? err.message : "GitHub pull failed");
+      }
+    } else {
+      await reload();
+      showToast("Refreshed");
+    }
+  };
 
   const persistSettings = async (next: Settings) => {
     setSettings(next);
@@ -175,7 +221,13 @@ export function FlightsListScreen() {
         />
       )}
 
-      <div className="list-body">
+      <PullToRefresh
+        className="list-body"
+        onRefresh={handleRefresh}
+        pullLabel={settings.github?.connected ? "Pull down to sync" : "Pull down to refresh"}
+        releaseLabel={settings.github?.connected ? "Release to sync" : "Release to refresh"}
+        refreshingLabel={settings.github?.connected ? "Syncing…" : "Refreshing…"}
+      >
         <details className="dashboard-panel list-dashboard card" open>
           <summary>
             <div className="panel-title">Dashboard</div>
@@ -205,7 +257,13 @@ export function FlightsListScreen() {
           onColumnChange={(columns) => persistSettings({ ...settings, columns })}
           onDeleteFlight={handleDeleteFlight}
         />
-      </div>
+      </PullToRefresh>
+
+      {toastMsg && (
+        <div className="toast-banner" role="status" aria-live="polite">
+          {toastMsg}
+        </div>
+      )}
 
       {showColumnSheet && (
         <ColumnConfigSheet
