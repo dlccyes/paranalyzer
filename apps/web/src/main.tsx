@@ -6,7 +6,7 @@ import "@paranalyzer/app/shell.css";
 import { initPlatform, AppRoot } from "@paranalyzer/app";
 import { webStorage } from "./platform/storage";
 import { webTracks } from "./platform/tracks";
-import { webPickTrackFiles, webSaveBackupFile, webPickBackupFile } from "./platform/files";
+import { webPickTrackFiles, webSaveBackupFile, webPickBackupFile, webLoadSampleTrack } from "./platform/files";
 
 initPlatform({
   storage: webStorage,
@@ -14,6 +14,7 @@ initPlatform({
   pickTrackFiles: webPickTrackFiles,
   saveBackupFile: webSaveBackupFile,
   pickBackupFile: webPickBackupFile,
+  loadSampleTrack: webLoadSampleTrack,
   openExternal: (url) => { window.open(url, "_blank", "noopener,noreferrer"); return Promise.resolve(); },
   apkUrl: import.meta.env.VITE_APK_URL as string | undefined,
 });

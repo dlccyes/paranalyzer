@@ -16,6 +16,8 @@ export interface FlightRecord {
   analysisVersion: number;
   /** True for records created without a track file. */
   manual?: boolean;
+  /** True for the bundled default demo flight (excluded from backups, replaced by real data). */
+  isDemo?: boolean;
 
   startTime: number;
   tzOffsetMinutes?: number;

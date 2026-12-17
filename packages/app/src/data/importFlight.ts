@@ -4,6 +4,7 @@ import { saveTrack, deleteTrack } from "./trackStore";
 import { addSiteOption } from "./db";
 import { getPlatform } from "../platform";
 import { analyzeWithSettings } from "./analyze";
+import { clearDemoFlights } from "./demo";
 import type { FlightRecord } from "./model";
 
 function extOf(name: string): string {
@@ -62,6 +63,9 @@ async function importOne(name: string, text: string): Promise<ImportResult> {
 
 export async function importFlights(): Promise<ImportResult[]> {
   const files = await getPlatform().pickTrackFiles();
+  if (files.length > 0) {
+    await clearDemoFlights();
+  }
   const results: ImportResult[] = [];
   for (const { name, text } of files) {
     results.push(await importOne(name, text));

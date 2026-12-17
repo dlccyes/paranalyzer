@@ -1,5 +1,6 @@
 import { getPlatform } from "../platform";
 import { loadDb, onDbDirty, saveDb, saveSettings } from "./db";
+import { stripDemoFlightsFromDoc } from "./demo";
 import { readTrack, saveTrack } from "./trackStore";
 import { ANALYSIS_VERSION, type DbDocument, type FlightRecord, type Settings } from "./model";
 
@@ -224,7 +225,7 @@ async function runPool<T, R>(
 
 export function hasPendingGitHubBackup(doc: DbDocument): boolean {
   if (!doc.settings.github?.connected) return false;
-  if (doc.flights.length === 0) return false;
+  if (!doc.flights.some((f) => !f.isDemo)) return false;
   const baseline = Math.max(
     doc.settings.github.lastBackupAt ?? 0,
     doc.settings.github.connectedAt ?? 0,
@@ -304,13 +305,15 @@ async function performGitHubBackup(onProgress?: (p: GitHubProgress) => void): Pr
   const {
     github: _g,
     lastModifiedAt: _lm,
+    demoSeeded: _ds,
     ...cleanSettings
   } = doc.settings;
 
+  const realFlights = doc.flights.filter((f) => !f.isDemo);
   const localTracks: Array<{ id: string; ext: string; path: string; trackRef: string }> = [];
   const trackIndex: Record<string, { ext: string; path: string }> = {};
 
-  for (const rec of doc.flights) {
+  for (const rec of realFlights) {
     if (!rec.manual && rec.trackRef) {
       const ext = (rec.trackRef.split(".").pop() ?? "igc").toLowerCase();
       const path = `tracks/${rec.id}.${ext}`;
@@ -325,7 +328,7 @@ async function performGitHubBackup(onProgress?: (p: GitHubProgress) => void): Pr
     exportedAt: Date.now(),
     app: { name: "Paranalyzer", analysisVersion: ANALYSIS_VERSION },
     settings: cleanSettings,
-    flights: doc.flights,
+    flights: realFlights,
     tracks: trackIndex,
   };
   const indexJson = JSON.stringify(indexPayload, null, 2);
@@ -423,7 +426,7 @@ async function performGitHubBackup(onProgress?: (p: GitHubProgress) => void): Pr
       },
     );
 
-    const parts: string[] = [`${doc.flights.length} flights`];
+    const parts: string[] = [`${realFlights.length} flights`];
     if (uploadedTrackEntries.length > 0) parts.push(`+${uploadedTrackEntries.length} tracks`);
     if (tracksToDelete.length > 0) parts.push(`-${tracksToDelete.length} tracks`);
 
@@ -714,8 +717,12 @@ export async function restoreFromGitHub(
   const prevLastModifiedAt = doc.settings.lastModifiedAt;
 
   if (mode === "replace") {
+    await stripDemoFlightsFromDoc(doc);
     doc.flights = [];
+  } else {
+    await stripDemoFlightsFromDoc(doc);
   }
+  doc.settings.demoSeeded = true;
 
   const existingIds = new Set(doc.flights.map((f) => f.id));
   const toImport: FlightRecord[] = [];
@@ -763,6 +770,7 @@ export async function restoreFromGitHub(
       ...index.settings,
       github: prevGithub,
       lastModifiedAt: prevLastModifiedAt,
+      demoSeeded: true,
     };
   }
 
@@ -860,6 +868,9 @@ export async function pullFromGitHub(): Promise<{ changed: boolean; message: str
       throw new Error("Repository index.json is not a Paranalyzer backup");
     }
 
+    await stripDemoFlightsFromDoc(doc);
+    doc.settings.demoSeeded = true;
+
     const localById = new Map(doc.flights.map((f) => [f.id, f]));
     const cleanFastForward = Boolean(cfg.lastSyncedSha) && !localPending;
     const remoteNewer = (index.exportedAt ?? 0) > (doc.settings.lastModifiedAt ?? 0);
@@ -936,6 +947,7 @@ export async function pullFromGitHub(): Promise<{ changed: boolean; message: str
         ...index.settings,
         github: prevGithub,
         lastModifiedAt: Math.max(prevLastModifiedAt ?? 0, index.exportedAt ?? 0),
+        demoSeeded: true,
       };
     }
 

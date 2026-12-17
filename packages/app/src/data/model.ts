@@ -92,6 +92,8 @@ export interface Settings {
   /** Minimum number of turns for a climbing circle to count as a thermal. */
   thermalMinTurns: number;
   lastModifiedAt?: number;
+  /** True once the bundled demo flight has been seeded (or user cleared/imported data). */
+  demoSeeded?: boolean;
   github?: GitHubSettings;
   mapBase?: "street" | "satellite";
 }

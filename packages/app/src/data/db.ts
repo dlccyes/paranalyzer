@@ -97,8 +97,18 @@ export function findFlightByStartTime(startTime: number): FlightRecord | undefin
 
 export async function addFlight(rec: FlightRecord): Promise<void> {
   const doc = await loadDb();
+  if (!rec.isDemo) {
+    const demos = doc.flights.filter((f) => f.isDemo);
+    for (const demo of demos) {
+      if (!demo.manual && demo.trackRef) {
+        await getPlatform().tracks.deleteTrack(demo.trackRef).catch(() => undefined);
+      }
+    }
+    doc.flights = doc.flights.filter((f) => !f.isDemo);
+    doc.settings.demoSeeded = true;
+  }
   doc.flights.push(rec);
-  await saveDb(doc, { markDirty: true });
+  await saveDb(doc, { markDirty: !rec.isDemo });
 }
 
 export async function updateFlight(id: string, patch: Partial<FlightRecord>): Promise<void> {
@@ -126,8 +136,9 @@ export async function updateXcontestUrl(id: string, url: string | undefined): Pr
 
 export async function deleteFlight(id: string): Promise<void> {
   const doc = await loadDb();
+  const target = doc.flights.find((f) => f.id === id);
   doc.flights = doc.flights.filter((f) => f.id !== id);
-  await saveDb(doc, { markDirty: true });
+  await saveDb(doc, { markDirty: !target?.isDemo });
 }
 
 export async function getSettings(): Promise<Settings> {
@@ -184,7 +195,7 @@ export async function clearAllData(): Promise<void> {
   cache = {
     schemaVersion: DB_SCHEMA_VERSION,
     flights: [],
-    settings: { ...DEFAULT_SETTINGS, github: prev.github },
+    settings: { ...DEFAULT_SETTINGS, github: prev.github, demoSeeded: true },
   };
   await getPlatform().storage.writeRaw(JSON.stringify(cache));
   emitChanged();

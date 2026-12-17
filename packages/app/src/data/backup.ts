@@ -1,4 +1,5 @@
 import { loadDb, saveDb } from "./db";
+import { stripDemoFlightsFromDoc } from "./demo";
 import { saveTrack, readTrack } from "./trackStore";
 import { getPlatform } from "../platform";
 import type { FlightRecord, Settings } from "./model";
@@ -17,14 +18,15 @@ export async function createBackupJson(
   onProgress?: (done: number, total: number) => void,
 ): Promise<string> {
   const doc = await loadDb();
+  const realFlights = doc.flights.filter((f) => !f.isDemo);
   const flights: Array<FlightRecord & { track: { ext: string; text: string } }> = [];
-  for (let i = 0; i < doc.flights.length; i++) {
-    const rec = doc.flights[i];
+  for (let i = 0; i < realFlights.length; i++) {
+    const rec = realFlights[i];
     const ext = rec.trackRef.split(".").pop() ?? "igc";
     let text = "";
     try { text = await readTrack(rec.trackRef); } catch { /* skip */ }
     flights.push({ ...rec, track: { ext, text } });
-    onProgress?.(i + 1, doc.flights.length);
+    onProgress?.(i + 1, realFlights.length);
   }
 
   const bundle = {
@@ -60,7 +62,10 @@ export async function importBackup(
 
   if (mode === "replace") {
     doc.flights = [];
+  } else if (bundle.flights.length > 0) {
+    await stripDemoFlightsFromDoc(doc);
   }
+  doc.settings.demoSeeded = true;
 
   const existingIds = new Set(doc.flights.map((f) => f.id));
   let imported = 0;

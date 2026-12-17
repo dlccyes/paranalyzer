@@ -6,6 +6,7 @@ import { ANALYSIS_VERSION, type FlightRecord, type FilterRule, type Settings } f
 import { recalcAll } from "../data/recalc";
 import { applyFilters } from "../data/filter";
 import { siteBreakdown, type SiteMetric } from "../data/breakdown";
+import { clearDemoFlights, ensureDemoSeeded, loadDemoFlight } from "../data/demo";
 import { getGitHubSyncState, pullFromGitHub } from "../data/github";
 import { checkForAppUpdate } from "../data/updater";
 import { FlightsTable } from "../components/FlightsTable";
@@ -25,6 +26,7 @@ export function FlightsListScreen() {
   const [showFilters, setShowFilters] = useState(false);
   const [showOverflowMenu, setShowOverflowMenu] = useState(false);
   const [siteMetric, setSiteMetric] = useState<SiteMetric>("airtime");
+  const [sampleLoading, setSampleLoading] = useState(false);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const toastTimerRef = useRef<number | null>(null);
 
@@ -50,6 +52,7 @@ export function FlightsListScreen() {
   useEffect(() => {
     let cancelled = false;
     (async () => {
+      await ensureDemoSeeded();
       const [doc, cfg] = await Promise.all([loadDb(), getSettings()]);
       if (!cancelled) {
         setFlights([...doc.flights]);
@@ -99,6 +102,23 @@ export function FlightsListScreen() {
     if (rec) await deleteTrack(rec.trackRef);
     await deleteFlight(id);
     setFlights((prev) => prev.filter((f) => f.id !== id));
+  };
+
+  const handleTrySample = async () => {
+    if (!getPlatform().loadSampleTrack) return;
+    setSampleLoading(true);
+    try {
+      const id = await loadDemoFlight();
+      await reload();
+      if (id) navigate(`/flight/${id}`);
+    } finally {
+      setSampleLoading(false);
+    }
+  };
+
+  const handleClearDemo = async () => {
+    await clearDemoFlights();
+    await reload();
   };
 
   const gliders = useMemo(() => {
@@ -247,6 +267,22 @@ export function FlightsListScreen() {
           </div>
         </details>
 
+        {flights.length > 0 && flights.every((f) => f.isDemo) && (
+          <div className="demo-banner" role="status">
+            <span>
+              Showing a demo flight (Woodrat Mountain). Import your own IGC/GPX/KML or connect
+              GitHub in{" "}
+              <button type="button" className="demo-banner-link" onClick={() => navigate("/settings")}>
+                Settings
+              </button>{" "}
+              to replace it.
+            </span>
+            <button type="button" className="btn btn-sm btn-ghost" onClick={handleClearDemo}>
+              Clear demo
+            </button>
+          </div>
+        )}
+
         <FlightsTable
           flights={filtered}
           sortRule={settings.sort}
@@ -256,6 +292,8 @@ export function FlightsListScreen() {
           onSortChange={(sort) => persistSettings({ ...settings, sort })}
           onColumnChange={(columns) => persistSettings({ ...settings, columns })}
           onDeleteFlight={handleDeleteFlight}
+          onTrySample={getPlatform().loadSampleTrack ? handleTrySample : undefined}
+          sampleLoading={sampleLoading}
         />
       </PullToRefresh>
 

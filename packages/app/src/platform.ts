@@ -55,6 +55,7 @@ export interface PlatformAdapter {
   openExternal(url: string): Promise<void>;
   apkUrl?: string;
   isNative?: boolean;
+  loadSampleTrack?(): Promise<{ name: string; text: string }>;
 }
 
 export const DEFAULT_APK_URL =

@@ -122,6 +122,8 @@ interface Props {
   onSortChange: (s: SortRule) => void;
   onColumnChange: (cols: ColumnConfig[]) => void;
   onDeleteFlight: (id: string) => void;
+  onTrySample?: () => void;
+  sampleLoading?: boolean;
 }
 
 export function FlightsTable({
@@ -132,6 +134,8 @@ export function FlightsTable({
   dateFormat,
   onSortChange,
   onDeleteFlight,
+  onTrySample,
+  sampleLoading,
 }: Props) {
   const navigate = useNavigate();
   const [contextMenu, setContextMenu] = useState<{ id: string; x: number; y: number } | null>(null);
@@ -211,8 +215,20 @@ export function FlightsTable({
           <tbody>
             {table.getRowModel().rows.length === 0 ? (
               <tr>
-                <td colSpan={columns.filter((c) => c.visible).length} className="empty-row">
-                  No flights yet — tap "+ Import" to add one.
+                <td colSpan={Math.max(1, columns.filter((c) => c.visible).length)} className="empty-row">
+                  <div className="empty-state">
+                    <p>No flights yet — tap "+ Import" to add one.</p>
+                    {onTrySample && (
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-ghost"
+                        disabled={sampleLoading}
+                        onClick={onTrySample}
+                      >
+                        {sampleLoading ? "Loading sample…" : "🪂 Try sample flight"}
+                      </button>
+                    )}
+                  </div>
                 </td>
               </tr>
             ) : (

@@ -66,3 +66,10 @@ export async function webPickBackupFile(): Promise<string | null> {
   if (!file) return null;
   return file.text();
 }
+
+export async function webLoadSampleTrack(): Promise<{ name: string; text: string }> {
+  const res = await fetch("./sample-woodrat.igc");
+  if (!res.ok) throw new Error("Failed to fetch sample flight track");
+  const text = await res.text();
+  return { name: "sample-woodrat.igc", text };
+}
