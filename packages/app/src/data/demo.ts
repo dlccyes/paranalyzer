@@ -6,6 +6,7 @@ import { getPlatform } from "../platform";
 import type { DbDocument } from "./model";
 
 let seedingPromise: Promise<boolean> | null = null;
+const DEMO_VERSION = 2;
 
 /** Remove any demo flights (and their track blobs) from an in-memory DbDocument. */
 export async function stripDemoFlightsFromDoc(doc: DbDocument): Promise<boolean> {
@@ -51,6 +52,7 @@ async function importDemoIntoDb(): Promise<string | null> {
     doc.settings.sites = [...doc.settings.sites, rec.site].sort();
   }
   doc.settings.demoSeeded = true;
+  doc.settings.demoVersion = DEMO_VERSION;
   await saveDb(doc, { markDirty: false });
   return id;
 }
@@ -64,9 +66,13 @@ export function ensureDemoSeeded(): Promise<boolean> {
   seedingPromise = (async () => {
     try {
       const doc = await loadDb();
-      if (doc.flights.length > 0 || doc.settings.github?.connected || doc.settings.demoSeeded) {
-        return false;
-      }
+      if (doc.settings.github?.connected) return false;
+      const onlyStaleDemo =
+        doc.flights.length > 0 &&
+        doc.flights.every((f) => f.isDemo) &&
+        doc.settings.demoVersion !== DEMO_VERSION;
+      const needsFreshSeed = doc.flights.length === 0 && !doc.settings.demoSeeded;
+      if (!onlyStaleDemo && !needsFreshSeed) return false;
       if (!getPlatform().loadSampleTrack) return false;
       const id = await importDemoIntoDb();
       return id !== null;

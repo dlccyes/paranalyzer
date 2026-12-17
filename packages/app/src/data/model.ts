@@ -94,6 +94,8 @@ export interface Settings {
   lastModifiedAt?: number;
   /** True once the bundled demo flight has been seeded (or user cleared/imported data). */
   demoSeeded?: boolean;
+  /** Version of the bundled demo track that was seeded. */
+  demoVersion?: number;
   github?: GitHubSettings;
   mapBase?: "street" | "satellite";
 }
