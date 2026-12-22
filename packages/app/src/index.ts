@@ -69,6 +69,7 @@ export {
   connectGitHub,
   disconnectGitHub,
   backupToGitHub,
+  maybeGitHubAutoBackup,
   pullFromGitHub,
   restoreFromGitHub,
   type GitHubProgress,

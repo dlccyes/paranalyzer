@@ -12,6 +12,7 @@ import {
   AppRoot,
   DEFAULT_APK_URL,
   DEFAULT_UPDATE_MANIFEST_URL,
+  maybeGitHubAutoBackup,
   type UpdateCheckResult,
   type UpdateProgress,
 } from "@paranalyzer/app";
@@ -86,6 +87,10 @@ CapApp.addListener("backButton", ({ canGoBack }) => {
   } else {
     CapApp.exitApp();
   }
+});
+
+CapApp.addListener("appStateChange", () => {
+  void maybeGitHubAutoBackup();
 });
 
 ReactDOM.createRoot(document.getElementById("root")!).render(

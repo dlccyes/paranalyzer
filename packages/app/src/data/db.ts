@@ -3,6 +3,7 @@ import { DB_SCHEMA_VERSION, DEFAULT_SETTINGS, ALL_FIELDS, DEFAULT_VISIBLE } from
 import { getPlatform } from "../platform";
 
 let cache: DbDocument | null = null;
+let persistChain: Promise<void> = Promise.resolve();
 const dirtyListeners = new Set<() => void>();
 const changeListeners = new Set<() => void>();
 
@@ -76,7 +77,14 @@ export async function saveDb(doc: DbDocument, opts?: { markDirty?: boolean }): P
     doc.settings.lastModifiedAt = Date.now();
   }
   cache = doc;
-  await getPlatform().storage.writeRaw(JSON.stringify(doc));
+  const serialized = JSON.stringify(doc);
+  const task = persistChain
+    .catch(() => undefined)
+    .then(async () => {
+      await getPlatform().storage.writeRaw(serialized);
+    });
+  persistChain = task;
+  await task;
   emitChanged();
   if (opts?.markDirty) {
     emitDirty();
@@ -197,6 +205,13 @@ export async function clearAllData(): Promise<void> {
     flights: [],
     settings: { ...DEFAULT_SETTINGS, github: prev.github, demoSeeded: true },
   };
-  await getPlatform().storage.writeRaw(JSON.stringify(cache));
+  const reset = JSON.stringify(cache);
+  const task = persistChain
+    .catch(() => undefined)
+    .then(async () => {
+      await getPlatform().storage.writeRaw(reset);
+    });
+  persistChain = task;
+  await task;
   emitChanged();
 }
